@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LH Bank D5 · Prototype demo</title>
+<style>
+  :root { --ease: cubic-bezier(.22, 1, .36, 1); --fig-out: cubic-bezier(0, 0, .58, 1); --dur: .9s; --shift: 48px; }
+  html, body { margin: 0; background: #fff; }
+  body { -webkit-font-smoothing: antialiased; font-family: system-ui, sans-serif; }
+  main { width: 1440px; margin: 0 auto; }
+  .sec { position: relative; display: block; overflow: visible; }
+  .sec .shot { display: block; width: 100%; height: 100%; }
+  img { user-select: none; -webkit-user-drag: none; }
+
+  /* hover overlays (Figma ON_HOVER → CHANGE_TO, smart animate) */
+  .hs { position: absolute; cursor: pointer; z-index: 2; }
+  .hv { position: absolute; max-width: none; opacity: 0; pointer-events: none;
+        transition: opacity .25s var(--fig-out); }
+  .menu > .hv { transition-duration: .2s; }
+  .hs:hover > .hv { opacity: 1; }
+  /* cards that lift 10px on hover: slide up instead of cross-fading (no ghosting) */
+  .hv.lift { transform: translateY(10px); transition: transform .25s var(--fig-out), opacity 0s linear .25s; }
+  .hs:hover > .hv.lift { transform: none; transition: transform .25s var(--fig-out), opacity 0s; }
+  /* top menu: underline grows from the left (Figma: 0.01 → full width, smart animate .2s) */
+  .menu .ul { position: absolute; left: 0; right: 0; top: 30px; height: 2px; background: #4fc1c6;
+              transform: scaleX(0); transform-origin: 0 50%; transition: transform .2s var(--fig-out); }
+  .menu:hover .ul { transform: scaleX(1); }
+
+  /* hero slider */
+  .slider { position: absolute; width: 1392px; height: 760px; z-index: 1; }
+  .slide { position: absolute; inset: 0; opacity: 0; pointer-events: none;
+           transition: opacity .35s ease-in-out; }
+  .slide.on { opacity: 1; pointer-events: auto; }
+  .slide .bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .clip { position: absolute; overflow: hidden; }
+  .pin { position: absolute; background-repeat: no-repeat;
+         transition-property: transform, opacity; transition-duration: .8s, .6s; transition-timing-function: cubic-bezier(.16, 1, .3, 1), var(--fig-out); }
+  .slide.notrans .pin { transition: none; }
+  .pg { position: absolute; width: 28px; height: 28px; padding: 0; border: 0; background: transparent;
+        cursor: pointer; border-radius: 50%; z-index: 3; }
+  .pg:hover { background: rgba(0, 0, 0, .06); }
+  .nav { position: absolute; z-index: 2; pointer-events: none; }
+
+  /* reveal */
+  .reveal { opacity: 0; transform: translate3d(0, var(--shift), 0);
+            transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+  .reveal.fade { transform: none; }
+  .reveal.in { opacity: 1; transform: none; }
+  /* staged sections: background eases in, then each card/heading rises one by one */
+  .reveal.stage { transform: none; transition: opacity 1s var(--ease); }
+  .u { position: absolute; z-index: 2; opacity: 0;
+       transform: translate3d(0, 44px, 0) scale(.97); filter: blur(6px);
+       transition: opacity .8s var(--ease), transform 1.1s cubic-bezier(.16, 1, .3, 1), filter .8s var(--ease);
+       transition-delay: calc(var(--d) + .12s); }
+  .u.head { transform: translate3d(0, 22px, 0); filter: blur(12px); }
+  .u > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  /* hovered card sits above its neighbours' soft white glow, so its stroke isn't washed out */
+  .u:hover, .u:has(.force) { z-index: 3; }
+  .stage.in .u { opacity: 1; transform: none; filter: none; }
+  .stage.in .u.done { transition-delay: 0s; }
+
+  /* hero intro */
+  .hero .slider { transform: scale(1.035); transition: transform 1.8s cubic-bezier(.16, 1, .3, 1); }
+  .hero.in .slider { transform: none; }
+  .hero .nav, .hero > .hs { opacity: 0; transform: translateY(-14px);
+                            transition: opacity .8s var(--ease) .35s, transform .9s var(--ease) .35s; }
+  .hero.in .nav, .hero.in > .hs { opacity: 1; transform: none; }
+  .hero { opacity: 0; transition: opacity .9s var(--ease); }
+  .hero.in { opacity: 1; }
+  .slider { overflow: hidden; border-radius: 32px; }
+
+  /* floating sticky: Figma Floating Actions, hover expands to the left */
+  .fl { position: fixed; right: max(0px, calc((100vw - 1440px) / 2)); bottom: 0;
+        width: 219px; height: 172px; z-index: 20; pointer-events: none;
+        opacity: 0; transform: translateY(24px) scale(.85); transform-origin: 80% 80%;
+        transition: opacity .5s var(--ease) 1.1s, transform .7s cubic-bezier(.34, 1.56, .64, 1) 1.1s; }
+  .fl.in { opacity: 1; transform: none; }
+  .fl img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .25s var(--fig-out); }
+  .fl .s1, .fl .s2 { opacity: 0; }
+  .fl.h1 .s0, .fl.h2 .s0 { opacity: 0; }
+  .fl.h1 .s1, .fl.h2 .s2 { opacity: 1; }
+  .fl .t { position: absolute; right: 24px; width: 60px; height: 60px; border-radius: 30px;
+           pointer-events: auto; cursor: pointer; transition: width .25s var(--fig-out); }
+  .fl .t1 { top: 16px; } .fl .t2 { top: 88px; }
+  .fl.h1 .t1 { width: 171px; } .fl.h2 .t2 { width: 141px; }
+
+  .tools { position: fixed; left: 16px; bottom: 16px; z-index: 21; display: flex; gap: 8px; }
+  .tools button { padding: 8px 14px; border-radius: 999px; border: 1px solid #d8dbe3;
+                  background: rgba(255, 255, 255, .92); color: #383f57; font-size: 13px; cursor: pointer; }
+
+  body.dbg .hv { opacity: 1; } body.dbg .reveal, body.dbg .hero, body.dbg .fl, body.dbg .u { opacity: 1; transform: none; filter: none; transition: none; }
+  body.st .reveal, body.st .hero, body.st .u { opacity: 1; transform: none; filter: none; transition: none; }
+  .hs.force > .hv { opacity: 1; transform: none; } .hs.force .ul { transform: none; }
+  body.dbg2 .fl { opacity: 1; transform: none; transition: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal, .hero, .fl { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .pin, .u, .slider, .nav { transition: none !important; } .u, .nav { opacity: 1 !important; transform: none !important; filter: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+<section class="sec hero" style="height:824px"><img class="shot" src="img/sec-00-hero.jpg" alt="Header และ Hero"><div class="slider" style="left:24px;top:64px"><div class="slide on" data-i="0"><img class="bg" src="img/hero/bg1.webp" alt=""><div class="clip" style="left:72px;top:193px;width:500px;height:116px"><div class="pin" data-dy="116" data-op="1" style="transition-delay:0ms;left:0px;top:20px;width:500px;height:76px;background-image:url(img/hero/copy1.webp);background-size:530px 440px;background-position:-16px -33px"></div></div><div class="clip" style="left:72px;top:269px;width:500px;height:116px"><div class="pin" data-dy="190" data-op="1" style="transition-delay:80ms;left:0px;top:20px;width:500px;height:76px;background-image:url(img/hero/copy1.webp);background-size:530px 440px;background-position:-16px -109px"></div></div><div class="clip" style="left:72px;top:345px;width:500px;height:116px"><div class="pin" data-dy="264" data-op="1" style="transition-delay:160ms;left:0px;top:20px;width:500px;height:76px;background-image:url(img/hero/copy1.webp);background-size:530px 440px;background-position:-16px -185px"></div></div><div class="clip" style="left:72px;top:449px;width:500px;height:80px"><div class="pin" data-dy="330" data-op="0" style="transition-delay:240ms;left:0px;top:8px;width:500px;height:64px;background-image:url(img/hero/copy1.webp);background-size:530px 440px;background-position:-16px -277px"></div></div><div class="clip" style="left:60px;top:539px;width:420px;height:72px"><div class="pin" data-dy="480" data-op="0" style="transition-delay:340ms;left:12px;top:12px;width:396px;height:48px;background-image:url(img/hero/copy1.webp);background-size:530px 440px;background-position:-16px -371px;background-repeat:no-repeat"><div class="hs" style="left:0px;top:0px;width:186px;height:48px"><div class="hv" style="left:-4px;top:-4px;width:194px;height:56px;background-image:url(img/hero/copyh1.webp);background-size:530px 440px;background-position:-12px -367px"></div></div><div class="hs" style="left:194px;top:0px;width:193px;height:48px"><div class="hv" style="left:-4px;top:-4px;width:201px;height:56px;background-image:url(img/hero/copyh1.webp);background-size:530px 440px;background-position:-206px -367px"></div></div></div></div></div><div class="slide" data-i="1"><img class="bg" src="img/hero/bg2.webp" alt=""><div class="clip" style="left:72px;top:193px;width:500px;height:116px"><div class="pin" data-dy="116" data-op="1" style="transition-delay:0ms;left:0px;top:20px;width:500px;height:76px;background-image:url(img/hero/copy2.webp);background-size:530px 440px;background-position:-16px -33px"></div></div><div class="clip" style="left:72px;top:269px;width:500px;height:116px"><div class="pin" data-dy="190" data-op="1" style="transition-delay:80ms;left:0px;top:20px;width:500px;height:76px;background-image:url(img/hero/copy2.webp);background-size:530px 440px;background-position:-16px -109px"></div></div><div class="clip" style="left:72px;top:345px;width:500px;height:116px"><div class="pin" data-dy="264" data-op="1" style="transition-delay:160ms;left:0px;top:20px;width:500px;height:76px;background-image:url(img/hero/copy2.webp);background-size:530px 440px;background-position:-16px -185px"></div></div><div class="clip" style="left:72px;top:449px;width:500px;height:80px"><div class="pin" data-dy="330" data-op="0" style="transition-delay:240ms;left:0px;top:8px;width:500px;height:64px;background-image:url(img/hero/copy2.webp);background-size:530px 440px;background-position:-16px -277px"></div></div><div class="clip" style="left:60px;top:539px;width:420px;height:72px"><div class="pin" data-dy="480" data-op="0" style="transition-delay:340ms;left:12px;top:12px;width:396px;height:48px;background-image:url(img/hero/copy2.webp);background-size:530px 440px;background-position:-16px -371px;background-repeat:no-repeat"><div class="hs" style="left:0px;top:0px;width:175px;height:48px"><div class="hv" style="left:-4px;top:-4px;width:183px;height:56px;background-image:url(img/hero/copyh2.webp);background-size:530px 440px;background-position:-12px -367px"></div></div><div class="hs" style="left:183px;top:0px;width:144px;height:48px"><div class="hv" style="left:-4px;top:-4px;width:152px;height:56px;background-image:url(img/hero/copyh2.webp);background-size:530px 440px;background-position:-195px -367px"></div></div></div></div></div><div class="slide" data-i="2"><img class="bg" src="img/hero/bg3.webp" alt=""><div class="clip" style="left:72px;top:193px;width:500px;height:116px"><div class="pin" data-dy="116" data-op="1" style="transition-delay:0ms;left:0px;top:20px;width:500px;height:76px;background-image:url(img/hero/copy3.webp);background-size:530px 440px;background-position:-16px -33px"></div></div><div class="clip" style="left:72px;top:269px;width:500px;height:116px"><div class="pin" data-dy="190" data-op="1" style="transition-delay:80ms;left:0px;top:20px;width:500px;height:76px;background-image:url(img/hero/copy3.webp);background-size:530px 440px;background-position:-16px -109px"></div></div><div class="clip" style="left:72px;top:345px;width:500px;height:116px"><div class="pin" data-dy="264" data-op="1" style="transition-delay:160ms;left:0px;top:20px;width:500px;height:76px;background-image:url(img/hero/copy3.webp);background-size:530px 440px;background-position:-16px -185px"></div></div><div class="clip" style="left:72px;top:449px;width:500px;height:80px"><div class="pin" data-dy="330" data-op="0" style="transition-delay:240ms;left:0px;top:8px;width:500px;height:64px;background-image:url(img/hero/copy3.webp);background-size:530px 440px;background-position:-16px -277px"></div></div><div class="clip" style="left:60px;top:539px;width:420px;height:72px"><div class="pin" data-dy="480" data-op="0" style="transition-delay:340ms;left:12px;top:12px;width:396px;height:48px;background-image:url(img/hero/copy3.webp);background-size:530px 440px;background-position:-16px -371px;background-repeat:no-repeat"><div class="hs" style="left:0px;top:0px;width:141px;height:48px"><div class="hv" style="left:-4px;top:-4px;width:149px;height:56px;background-image:url(img/hero/copyh3.webp);background-size:530px 440px;background-position:-12px -367px"></div></div><div class="hs" style="left:149px;top:0px;width:139px;height:48px"><div class="hv" style="left:-4px;top:-4px;width:147px;height:56px;background-image:url(img/hero/copyh3.webp);background-size:530px 440px;background-position:-161px -367px"></div></div></div></div></div><button class="pg prev" aria-label="ก่อนหน้า" style="left:68px;top:161px"></button><button class="pg next" aria-label="ถัดไป" style="left:161px;top:161px"></button></div><img class="nav" src="img/hero/nav.webp" alt="" style="left:40px;top:80px;width:1360px;height:64px"><div class="hs menu" title="" style="left:412px;top:100px;width:64px;height:24px"><img class="hv" src="img/hv/00.jpg" alt="" style="left:0px;top:0px;width:64px;height:24px"><i class="ul"></i></div><div class="hs menu" title="" style="left:512px;top:100px;width:80px;height:24px"><img class="hv" src="img/hv/01.jpg" alt="" style="left:0px;top:0px;width:80px;height:24px"><i class="ul"></i></div><div class="hs menu" title="" style="left:628px;top:100px;width:116px;height:24px"><img class="hv" src="img/hv/02.jpg" alt="" style="left:0px;top:0px;width:116px;height:24px"><i class="ul"></i></div><div class="hs menu" title="" style="left:780px;top:100px;width:110px;height:24px"><img class="hv" src="img/hv/03.jpg" alt="" style="left:0px;top:0px;width:110px;height:24px"><i class="ul"></i></div><div class="hs menu" title="" style="left:926px;top:100px;width:102px;height:24px"><img class="hv" src="img/hv/04.jpg" alt="" style="left:0px;top:0px;width:102px;height:24px"><i class="ul"></i></div><div class="hs" title="" style="left:1215px;top:90px;width:175px;height:44px"><img class="hv" src="img/hv/05.jpg" alt="" style="left:-18px;top:-12px;width:211px;height:76px"></div></section>
+<section class="sec reveal" style="height:103px" data-delay="150"><img class="shot" src="img/sec-01-search.jpg" alt="ช่องค้นหา"><div class="hs" title="" style="left:1083px;top:45px;width:82px;height:48px"><img class="hv" src="img/hv/06.jpg" alt="" style="left:-18px;top:-12px;width:118px;height:80px"></div></section>
+<section class="sec reveal stage" style="height:994px"><img class="shot" src="img/sec-02-s2.jpg" alt="LH Bank มีอะไรให้คุณบ้าง"><div class="u head" style="left:485.5px;top:56px;width:471px;height:94.5px;--d:0ms"><img src="img/u/00.webp" alt=""></div><div class="u" style="left:92px;top:186px;width:338px;height:354px;--d:90ms"><img src="img/u/01.webp" alt=""><div class="hs" title="" style="left:28px;top:12px;width:282px;height:314px"><img class="hv" src="img/hv/07.jpg" alt="" style="left:-10px;top:-10px;width:302px;height:333px"><div class="hs" title="" style="left:24px;top:176px;width:144px;height:34px"><img class="hv" src="img/hv/08.jpg" alt="" style="left:-3px;top:-3px;width:150px;height:40px"></div><div class="hs" title="" style="left:24px;top:218px;width:174px;height:34px"><img class="hv" src="img/hv/09.jpg" alt="" style="left:-3px;top:-3px;width:180px;height:40px"></div><div class="hs" title="" style="left:24px;top:260px;width:123px;height:34px"><img class="hv" src="img/hv/10.jpg" alt="" style="left:-3px;top:-3px;width:129px;height:40px"></div></div></div><div class="u" style="left:398px;top:186px;width:644px;height:354px;--d:180ms"><img src="img/u/02.webp" alt=""><div class="hs" title="" style="left:28px;top:12px;width:588px;height:314px"><img class="hv" src="img/hv/11.jpg" alt="" style="left:-10px;top:-10px;width:608px;height:333px"><div class="hs" title="" style="left:24px;top:176px;width:165px;height:34px"><img class="hv" src="img/hv/12.jpg" alt="" style="left:-3px;top:-3px;width:171px;height:40px"></div><div class="hs" title="" style="left:24px;top:218px;width:101px;height:34px"><img class="hv" src="img/hv/13.jpg" alt="" style="left:-3px;top:-3px;width:107px;height:40px"></div><div class="hs" title="" style="left:24px;top:260px;width:153px;height:34px"><img class="hv" src="img/hv/14.jpg" alt="" style="left:-3px;top:-3px;width:159px;height:40px"></div></div></div><div class="u" style="left:1010px;top:186px;width:338px;height:354px;--d:270ms"><img src="img/u/03.webp" alt=""><div class="hs" title="" style="left:28px;top:12px;width:282px;height:314px"><img class="hv" src="img/hv/15.jpg" alt="" style="left:-10px;top:-10px;width:302px;height:333px"><div class="hs" title="" style="left:24px;top:176px;width:98px;height:34px"><img class="hv" src="img/hv/16.jpg" alt="" style="left:-3px;top:-3px;width:104px;height:40px"></div><div class="hs" title="" style="left:130px;top:176px;width:101px;height:34px"><img class="hv" src="img/hv/17.jpg" alt="" style="left:-3px;top:-3px;width:107px;height:40px"></div><div class="hs" title="" style="left:24px;top:218px;width:154px;height:34px"><img class="hv" src="img/hv/18.jpg" alt="" style="left:-3px;top:-3px;width:160px;height:40px"></div></div></div><div class="u" style="left:92px;top:504px;width:644px;height:370px;--d:360ms"><img src="img/u/04.webp" alt=""><div class="hs" title="" style="left:28px;top:28px;width:588px;height:314px"><img class="hv" src="img/hv/19.jpg" alt="" style="left:-10px;top:-10px;width:608px;height:333px"><div class="hs" title="" style="left:24px;top:176px;width:90px;height:34px"><img class="hv" src="img/hv/20.jpg" alt="" style="left:-3px;top:-3px;width:96px;height:40px"></div><div class="hs" title="" style="left:122px;top:176px;width:155px;height:34px"><img class="hv" src="img/hv/21.jpg" alt="" style="left:-3px;top:-3px;width:161px;height:40px"></div><div class="hs" title="" style="left:24px;top:218px;width:125px;height:34px"><img class="hv" src="img/hv/22.jpg" alt="" style="left:-3px;top:-3px;width:131px;height:40px"></div></div></div><div class="u" style="left:704px;top:504px;width:338px;height:370px;--d:450ms"><img src="img/u/05.webp" alt=""><div class="hs" title="" style="left:28px;top:28px;width:282px;height:314px"><img class="hv" src="img/hv/23.jpg" alt="" style="left:-10px;top:-10px;width:302px;height:333px"><div class="hs" title="" style="left:24px;top:176px;width:163px;height:34px"><img class="hv" src="img/hv/24.jpg" alt="" style="left:-3px;top:-3px;width:169px;height:40px"></div><div class="hs" title="" style="left:24px;top:218px;width:134px;height:34px"><img class="hv" src="img/hv/25.jpg" alt="" style="left:-3px;top:-3px;width:140px;height:40px"></div><div class="hs" title="" style="left:24px;top:260px;width:111px;height:34px"><img class="hv" src="img/hv/26.jpg" alt="" style="left:-3px;top:-3px;width:117px;height:40px"></div></div></div><div class="u" style="left:1010px;top:504px;width:338px;height:370px;--d:540ms"><img src="img/u/06.webp" alt=""><div class="hs" title="" style="left:28px;top:28px;width:282px;height:314px"><img class="hv" src="img/hv/27.jpg" alt="" style="left:-10px;top:-10px;width:302px;height:333px"><div class="hs" title="" style="left:24px;top:176px;width:191px;height:34px"><img class="hv" src="img/hv/28.jpg" alt="" style="left:-3px;top:-3px;width:197px;height:40px"></div><div class="hs" title="" style="left:24px;top:218px;width:143px;height:34px"><img class="hv" src="img/hv/29.jpg" alt="" style="left:-3px;top:-3px;width:149px;height:40px"></div><div class="hs" title="" style="left:24px;top:260px;width:148px;height:34px"><img class="hv" src="img/hv/30.jpg" alt="" style="left:-3px;top:-3px;width:154px;height:40px"></div></div></div><div class="u" style="left:549px;top:850px;width:342px;height:99.5px;--d:630ms"><img src="img/u/07.webp" alt=""></div></section>
+<section class="sec reveal stage" style="height:832px"><img class="shot" src="img/sec-03-s3.jpg" alt="ผลิตภัณฑ์เด่น"><div class="u head" style="left:465px;top:49.5px;width:512px;height:38px;--d:0ms"><img src="img/u/08.webp" alt=""></div><div class="u" style="left:120px;top:140px;width:412px;height:548.5px;--d:90ms"><img src="img/u/09.webp" alt=""><div class="hs" title="" style="left:0px;top:0px;width:384px;height:534px"><img class="hv lift" src="img/hv/31.jpg" alt="" style="left:-11px;top:-20px;width:406px;height:582px"><div class="hs" title="" style="left:16px;top:406px;width:352px;height:46px"><img class="hv" src="img/hv/32.jpg" alt="" style="left:-4px;top:-4px;width:360px;height:54px"></div><div class="hs" title="" style="left:16px;top:462px;width:352px;height:46px"><img class="hv" src="img/hv/33.jpg" alt="" style="left:-4px;top:-4px;width:360px;height:54px"></div></div></div><div class="u" style="left:500px;top:140px;width:440px;height:548.5px;--d:180ms"><img src="img/u/10.webp" alt=""><div class="hs" title="" style="left:28px;top:0px;width:384px;height:534px"><img class="hv lift" src="img/hv/34.jpg" alt="" style="left:-11px;top:-20px;width:406px;height:582px"><div class="hs" title="" style="left:16px;top:406px;width:352px;height:46px"><img class="hv" src="img/hv/35.jpg" alt="" style="left:-4px;top:-4px;width:360px;height:54px"></div><div class="hs" title="" style="left:16px;top:462px;width:352px;height:46px"><img class="hv" src="img/hv/36.jpg" alt="" style="left:-4px;top:-4px;width:360px;height:54px"></div></div></div><div class="u" style="left:908px;top:140px;width:412.5px;height:548.5px;--d:270ms"><img src="img/u/11.webp" alt=""><div class="hs" title="" style="left:28px;top:0px;width:384px;height:534px"><img class="hv lift" src="img/hv/37.jpg" alt="" style="left:-11px;top:-20px;width:406px;height:582px"><div class="hs" title="" style="left:16px;top:406px;width:352px;height:46px"><img class="hv" src="img/hv/38.jpg" alt="" style="left:-4px;top:-4px;width:360px;height:54px"></div><div class="hs" title="" style="left:16px;top:462px;width:352px;height:46px"><img class="hv" src="img/hv/39.jpg" alt="" style="left:-4px;top:-4px;width:360px;height:54px"></div></div></div><div class="u" style="left:617px;top:688px;width:199.5px;height:64px;--d:360ms"><img src="img/u/12.webp" alt=""><div class="hs" title="" style="left:22px;top:28px;width:162px;height:36px"><img class="hv" src="img/hv/40.jpg" alt="" style="left:-18px;top:-12px;width:198px;height:68px"></div></div></section>
+<section class="sec reveal stage" style="height:441px"><img class="shot" src="img/sec-04-s4.jpg" alt="ทำไมต้อง LH Bank"><div class="u head" style="left:121.5px;top:41px;width:286px;height:32.5px;--d:0ms"><img src="img/u/13.webp" alt=""></div><div class="u" style="left:120px;top:120px;width:412px;height:262px;--d:90ms"><img src="img/u/14.webp" alt=""></div><div class="u" style="left:500px;top:120px;width:440px;height:234px;--d:180ms"><img src="img/u/15.webp" alt=""></div><div class="u" style="left:908px;top:120px;width:412px;height:234px;--d:270ms"><img src="img/u/16.webp" alt=""></div><div class="u" style="left:120.5px;top:342px;width:187.5px;height:43.5px;--d:360ms"><img src="img/u/17.webp" alt=""></div></section>
+<section class="sec reveal stage" style="height:604px"><img class="shot" src="img/sec-05-s5.jpg" alt="สำหรับธุรกิจ"><div class="u" style="left:178.5px;top:84px;width:569.5px;height:468px;--d:0ms"><img src="img/u/19.webp" alt=""><div class="hs" title="" style="left:-57.5px;top:14px;width:599px;height:455px"><img class="hv" src="img/hv/41.jpg" alt="" style="left:-10px;top:-10px;width:609px;height:489px"><div class="hs" title="" style="left:66px;top:311px;width:180px;height:48px"><img class="hv" src="img/hv/42.jpg" alt="" style="left:-14px;top:-10px;width:208px;height:72px"></div></div></div><div class="u" style="left:402px;top:58px;width:612px;height:494px;--d:90ms"><img src="img/u/18.webp" alt=""></div><div class="u" style="left:692px;top:70px;width:547.5px;height:482px;--d:180ms"><img src="img/u/20.webp" alt=""><div class="hs" title="" style="left:28px;top:28px;width:599px;height:455px"><img class="hv" src="img/hv/43.jpg" alt="" style="left:0px;top:-10px;width:609px;height:489px"><div class="hs" title="" style="left:240px;top:311px;width:187px;height:48px"><img class="hv" src="img/hv/44.jpg" alt="" style="left:-14px;top:-10px;width:215px;height:72px"></div></div></div></section>
+<section class="sec reveal stage" style="height:207px"><img class="shot" src="img/sec-06-s7.jpg" alt="ดาวน์โหลดแอป"><div class="u" style="left:968px;top:38px;width:204px;height:84px;--d:0ms"><img src="img/u/21.webp" alt=""><div class="hs" title="" style="left:0px;top:0px;width:176px;height:56px"><img class="hv" src="img/hv/45.jpg" alt="" style="left:-16px;top:-5px;width:208px;height:66px"></div></div><div class="u" style="left:1136px;top:38px;width:134px;height:124px;--d:90ms"><img src="img/u/23.webp" alt=""></div><div class="u" style="left:968px;top:78px;width:204px;height:84px;--d:180ms"><img src="img/u/22.webp" alt=""><div class="hs" title="" style="left:0px;top:28px;width:176px;height:56px"><img class="hv" src="img/hv/46.jpg" alt="" style="left:-16px;top:-5px;width:208px;height:66px"></div></div></section>
+<section class="sec reveal stage" style="height:837px"><img class="shot" src="img/sec-07-s8.jpg" alt="ข่าวสารและบทความ"><div class="u head" style="left:121px;top:106px;width:303px;height:73px;--d:0ms"><img src="img/u/24.webp" alt=""></div><div class="u" style="left:936px;top:102px;width:384px;height:77px;--d:90ms"><img src="img/u/25.webp" alt=""></div><div class="u" style="left:120px;top:175px;width:412px;height:534px;--d:180ms"><img src="img/u/26.webp" alt=""><div class="hs" title="" style="left:0px;top:0px;width:384px;height:534px"><img class="hv lift" src="img/hv/47.jpg" alt="" style="left:-11px;top:-20px;width:406px;height:582px"><div class="hs" title="" style="left:16px;top:466px;width:108px;height:42px"><img class="hv" src="img/hv/48.jpg" alt="" style="left:-14px;top:-10px;width:136px;height:66px"></div></div></div><div class="u" style="left:500px;top:175px;width:440px;height:534px;--d:270ms"><img src="img/u/27.webp" alt=""><div class="hs" title="" style="left:28px;top:0px;width:384px;height:534px"><img class="hv lift" src="img/hv/49.jpg" alt="" style="left:-11px;top:-20px;width:406px;height:582px"><div class="hs" title="" style="left:16px;top:466px;width:108px;height:42px"><img class="hv" src="img/hv/50.jpg" alt="" style="left:-14px;top:-10px;width:136px;height:66px"></div></div></div><div class="u" style="left:908px;top:175px;width:412px;height:534px;--d:360ms"><img src="img/u/28.webp" alt=""><div class="hs" title="" style="left:28px;top:0px;width:384px;height:534px"><img class="hv lift" src="img/hv/51.jpg" alt="" style="left:-11px;top:-20px;width:406px;height:582px"><div class="hs" title="" style="left:16px;top:466px;width:108px;height:42px"><img class="hv" src="img/hv/52.jpg" alt="" style="left:-14px;top:-10px;width:136px;height:66px"></div></div></div><div class="u" style="left:136.5px;top:705px;width:1167px;height:76px;--d:450ms"><img src="img/u/29.webp" alt=""><div class="hs" title="" style="left:474.5px;top:40px;width:219px;height:36px"><img class="hv" src="img/hv/53.jpg" alt="" style="left:-18px;top:-12px;width:255px;height:68px"></div></div></section>
+<section class="sec reveal stage" style="height:669px"><img class="shot" src="img/sec-08-s9.jpg" alt="ติดต่อ LH Bank"><div class="u head" style="left:432.5px;top:40px;width:575.5px;height:129px;--d:0ms"><img src="img/u/30.webp" alt=""></div><div class="u head" style="left:156.5px;top:525px;width:301.5px;height:53.5px;--d:90ms"><img src="img/u/31.webp" alt=""></div><div class="u" style="left:688px;top:525px;width:135px;height:50.5px;--d:180ms"><img src="img/u/32.webp" alt=""></div><div class="u" style="left:779px;top:525px;width:217px;height:50.5px;--d:270ms"><img src="img/u/33.webp" alt=""></div><div class="u" style="left:952px;top:525px;width:189px;height:50.5px;--d:360ms"><img src="img/u/34.webp" alt=""></div><div class="u" style="left:1097px;top:525px;width:195px;height:50.5px;--d:450ms"><img src="img/u/35.webp" alt=""><div class="hs" title="" style="left:28px;top:3px;width:166px;height:48px"><img class="hv" src="img/hv/55.jpg" alt="" style="left:-18px;top:-12px;width:202px;height:80px"></div></div><div class="hs" title="" style="left:1060px;top:188px;width:222px;height:48px"><img class="hv" src="img/hv/54.jpg" alt="" style="left:-18px;top:-12px;width:258px;height:80px"></div></section>
+<section class="sec reveal fade" style="height:512px"><img class="shot" src="img/sec-09-footer.jpg" alt="Footer"></section>
+</main>
+<div class="fl">
+  <img class="s0" src="img/float0.webp" alt="">
+  <img class="s1" src="img/float1.webp" alt="">
+  <img class="s2" src="img/float2.webp" alt="">
+  <div class="t t1" data-h="h1" title="เตือนภัยไซเบอร์"></div>
+  <div class="t t2" data-h="h2" title="ติดต่อ LH"></div>
+</div>
+<div class="tools"><button type="button" class="replay">เล่น scroll ใหม่</button></div>
+
+<script>
+  if (location.hash === '#dbg') document.body.classList.add('dbg');
+  if (location.hash.startsWith('#static')) document.body.classList.add('st');
+  const fm = location.hash.match(/hv=([\d,]+)/); if (fm) { const all = document.querySelectorAll('.hs'); fm[1].split(',').forEach((n) => all[+n] && all[+n].classList.add('force')); }
+  if (location.hash.startsWith('#slide')) { document.body.classList.add('dbg2'); }
+  /* ---------- hero slider: Figma = AFTER_TIMEOUT 6s → DISSOLVE .35s to "ก่อนเข้า" → SMART_ANIMATE .7s ease-out ---------- */
+  const slides = [...document.querySelectorAll('.slide')];
+  let cur = 0, timer = null, busy = false;
+
+  function setPre(slide, pre) {
+    slide.querySelectorAll('.pin').forEach((p) => {
+      p.style.transform = pre ? `translateY(${p.dataset.dy}px)` : '';
+      p.style.opacity = pre ? p.dataset.op : '';
+    });
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(() => go((cur + 1) % slides.length), 6000); }
+  function go(n) {
+    if (n === cur || busy) return;
+    busy = true; clearTimeout(timer);
+    const next = slides[n], prev = slides[cur];
+    next.classList.add('notrans'); setPre(next, true);
+    void next.offsetWidth;
+    next.classList.remove('notrans');
+    next.classList.add('on'); prev.classList.remove('on');
+    cur = n;
+    setTimeout(() => {
+      setPre(next, false);
+      setTimeout(() => { busy = false; schedule(); }, 700);
+    }, 350);
+  }
+  document.querySelector('.pg.next').addEventListener('click', () => go((cur + 1) % slides.length));
+  document.querySelector('.pg.prev').addEventListener('click', () => go((cur + slides.length - 1) % slides.length));
+
+  /* ---------- floating sticky hover ---------- */
+  const fl = document.querySelector('.fl');
+  fl.querySelectorAll('.t').forEach((t) => {
+    t.addEventListener('mouseenter', () => fl.classList.add(t.dataset.h));
+    t.addEventListener('mouseleave', () => fl.classList.remove(t.dataset.h));
+  });
+
+  /* ---------- scroll reveal ---------- */
+  const hero = document.querySelector('.hero');
+  const items = [...document.querySelectorAll('.reveal')];
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      const d = +e.target.dataset.delay || 0;
+      setTimeout(() => {
+        e.target.classList.add('in');
+        e.target.querySelectorAll('.u').forEach((u) => setTimeout(() => u.classList.add('done'), 1500 + parseInt(u.style.getPropertyValue('--d'))));
+      }, d);
+      io.unobserve(e.target);
+    });
+  }, { threshold: 0.15, rootMargin: '0px 0px -8% 0px' });
+
+  function start() {
+    requestAnimationFrame(() => { hero.classList.add('in'); fl.classList.add('in'); });
+    items.forEach((el) => io.observe(el));
+  }
+  document.querySelector('.replay').addEventListener('click', () => {
+    [hero, fl, ...items].forEach((el) => el.classList.remove('in'));
+    document.querySelectorAll('.u.done').forEach((u) => u.classList.remove('done'));
+    window.scrollTo({ top: 0 });
+    setTimeout(start, 80);
+  });
+  function intro() {
+    const s = slides[0];
+    s.classList.add('notrans'); setPre(s, true); void s.offsetWidth; s.classList.remove('notrans');
+    setTimeout(() => { setPre(s, false); setTimeout(schedule, 1200); }, 500);
+  }
+  window.addEventListener('load', () => { start(); intro(); });
+</script>
+</body>
+</html>
